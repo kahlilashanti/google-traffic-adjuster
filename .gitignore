@@ -1,0 +1,14 @@
+# Environment variables and API keys
+.env
+config.js
+
+# Node modules if you add any
+node_modules/
+
+# Build artifacts
+dist/
+build/
+
+# Chrome extension artifacts
+*.crx
+*.pem
