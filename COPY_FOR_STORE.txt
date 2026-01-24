@@ -1,0 +1,91 @@
+═══════════════════════════════════════════════════════════
+CHROME WEB STORE - COPY & PASTE READY
+═══════════════════════════════════════════════════════════
+
+📦 UPLOAD FILE:
+time-scrubber-v1.1.0.zip
+
+═══════════════════════════════════════════════════════════
+
+📝 SUMMARY (132 chars max):
+See how traffic affects your travel time throughout the day. Drag the slider and watch your route duration change in real-time.
+
+═══════════════════════════════════════════════════════════
+
+📖 FULL DESCRIPTION:
+
+Time Scrubber adds an interactive time slider to Google Maps, showing you how traffic affects your travel time throughout the day. Simply drag the slider from morning to evening and watch your route duration change in real-time.
+
+🎯 PERFECT FOR:
+
+• Planning around rush hour traffic
+• Scheduling appointments with precise timing
+• Parents coordinating school pickups and activities
+• Commuters optimizing their daily routes
+• Anyone who values punctuality
+
+⚡ HOW IT WORKS:
+
+1. Navigate to Google Maps and get directions as usual
+2. Time Scrubber automatically appears with a time slider
+3. Drag the slider to different times (6 AM, 8 AM, 6 PM, etc.)
+4. See realistic traffic simulations affect your travel duration
+5. Find the perfect departure time for your schedule
+
+✨ KEY FEATURES:
+
+• Interactive time slider with realistic traffic simulation
+• Works immediately - no setup or API keys required
+• Optional: Add your Google Maps API key for real-time traffic data
+• Clean, intuitive design that integrates seamlessly
+• Elegant glassmorphic settings modal
+• Draggable, collapsible widget that stays out of your way
+• Privacy-focused - all data stays on your device
+• Lightning-fast performance
+
+📊 TWO MODES:
+
+**Simulated Mode (No setup required)**
+• Works immediately out of the box
+• Realistic traffic patterns based on time of day
+• Rush hours (7-9 AM, 5-7 PM) show longer durations
+• Off-peak hours show faster travel times
+• Perfect for quick planning
+
+**Real Traffic Mode (Optional)**
+• Add your Google Maps API key for actual predictions
+• Get real-time Google Maps traffic data
+• Live traffic predictions for any route
+• Click the 📊 icon to easily add your key
+
+💡 BUILT FOR REAL LIFE:
+
+Created by a busy Dad who got tired of only seeing Google Maps info for right now, and needing to plan ahead to drop off kids at activities. Whether you're a busy parent juggling multiple schedules or a professional who can't afford to be late, Time Scrubber helps you plan like a pro.
+
+The realistic traffic simulation shows longer travel times during rush hours and shorter times during off-peak hours, helping you make informed departure decisions.
+
+🔒 PRIVACY & SECURITY:
+
+• No personal data collected or transmitted
+• No account registration required
+• All functionality works locally in your browser
+• API key stored securely in your browser only
+• No external servers except Google Maps API (if you add a key)
+• See full privacy policy for details
+
+👉 Start planning smarter trips today with Time Scrubber!
+
+Get started in seconds - no setup required. Optional: Add your Google Maps API key for real Google Maps traffic predictions.
+
+═══════════════════════════════════════════════════════════
+
+🎯 WHAT'S NEW IN v1.1.0:
+
+✨ Beautiful glassmorphic settings modal - no more leaving Google Maps!
+✨ Simulated traffic mode works instantly without API key
+✨ Real Google Maps traffic data when you add your API key
+✨ Better visual indicators (📊 simulated / ✓ real data)
+✨ Improved route detection and performance
+✨ Clearer user feedback and confirmation messages
+
+═══════════════════════════════════════════════════════════

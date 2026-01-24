@@ -169,8 +169,9 @@
         <p class="subtitle">Configure your extension settings</p>
 
         <div class="info-box">
-            <h3>🚀 Get Started</h3>
-            <p>To use real traffic data, you'll need a Google Maps API key. Without it, the extension will show realistic demo data.</p>
+            <h3>🚀 Get Real Google Maps Traffic Data</h3>
+            <p><strong>With API key:</strong> Get actual Google Maps traffic predictions (real-time traffic data)</p>
+            <p><strong>Without API key:</strong> Shows simulated traffic patterns (not real predictions)</p>
             <ol>
                 <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank">Google Cloud Console</a></li>
                 <li>Create a new project or select existing one</li>
@@ -184,11 +185,11 @@
             <label for="apiKey">Google Maps API Key</label>
             <input type="password" id="apiKey" placeholder="Enter your Google Maps API key (optional)">
             <div class="help-text">
-                Leave empty to use demo data. API keys are stored securely in your browser.
+                Leave empty to use simulated data. API keys are stored securely in your browser.
             </div>
             <div class="current-status">
                 <div class="status-indicator" id="statusIndicator"></div>
-                <span id="statusText">No API key configured - using demo data</span>
+                <span id="statusText">No API key - using SIMULATED traffic (not real predictions)</span>
             </div>
         </div>
 
@@ -200,13 +201,14 @@
         <div class="status" id="statusMessage"></div>
 
         <div class="info-box" style="background: #fff3e0; border-color: #ffb74d;">
-            <h3>💡 Demo Mode</h3>
-            <p>Without an API key, the extension uses realistic demo data that simulates traffic patterns:</p>
+            <h3>💡 Simulated Mode (No API Key)</h3>
+            <p><strong>This is NOT real traffic data.</strong> Without an API key, the extension simulates typical traffic patterns:</p>
             <ul style="margin: 10px 0; padding-left: 20px;">
                 <li>Rush hours (7-9 AM, 5-7 PM): +40% longer duration</li>
                 <li>Moderate traffic (6-10 AM, 4-8 PM): +20% longer duration</li>
                 <li>Late night/early morning (10 PM - 5 AM): 15% faster</li>
             </ul>
+            <p><strong>To get real Google Maps traffic predictions, add an API key above.</strong></p>
         </div>
 
         <div class="footer">

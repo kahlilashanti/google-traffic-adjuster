@@ -4,6 +4,7 @@ console.log('🗺️ Maps Time Scrubber loading...');
 // Global state
 let lastRouteInfo = null;
 let cachedDurations = new Map();
+let isInitialized = false; // Prevent multiple initializations
 
 // Get current time as slider value (minutes from midnight)
 function getCurrentTimeValue() {
@@ -15,7 +16,7 @@ function getCurrentTimeValue() {
 function createSliderHTML() {
   const currentTimeValue = getCurrentTimeValue();
   const currentTimeDisplay = sliderValueToTime(currentTimeValue);
-  
+
   return `
     <div id="maps-time-scrubber-container" class="maps-time-scrubber-container maps-fixed-position">
       <div class="maps-time-scrubber" id="time-scrubber-widget">
@@ -23,15 +24,15 @@ function createSliderHTML() {
           <span>🕐 Time Scrubber</span>
           <span class="toggle-icon">▼</span>
         </div>
-        
+
         <div class="time-scrubber-content" id="scrubber-content">
           <div class="time-scrubber-header">
             <span class="time-scrubber-label">Departure Time</span>
             <span class="time-scrubber-current-time" id="current-time">${currentTimeDisplay}</span>
           </div>
-          
+
           <div class="time-scrubber-slider-container">
-            <input type="range" id="time-slider" class="time-scrubber-slider" 
+            <input type="range" id="time-slider" class="time-scrubber-slider"
                    min="0" max="1439" value="${currentTimeValue}" step="15">
             <div class="time-scrubber-labels">
               <span>12 AM</span>
@@ -41,10 +42,72 @@ function createSliderHTML() {
               <span>12 AM</span>
             </div>
           </div>
-          
+
           <div class="time-scrubber-duration">
             <span>Duration:</span>
             <span id="scrubbed-duration">Loading...</span>
+            <button class="data-source-indicator" id="data-source-indicator" type="button" title="Data source">?</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+// Create settings modal HTML
+function createSettingsModalHTML() {
+  return `
+    <div id="time-scrubber-modal" class="time-scrubber-modal" style="display: none;">
+      <div class="time-scrubber-modal-backdrop"></div>
+      <div class="time-scrubber-modal-content">
+        <div class="time-scrubber-modal-header">
+          <div>
+            <h2>🗺️ Get Real Traffic Data</h2>
+            <div class="modal-subtitle">Click × or press Esc to close anytime</div>
+          </div>
+          <button class="time-scrubber-modal-close" id="modal-close" type="button">×</button>
+        </div>
+
+        <div class="time-scrubber-modal-body">
+          <div class="modal-info-box">
+            <div class="modal-info-row">
+              <div class="modal-info-icon">✓</div>
+              <div>
+                <strong>With API key:</strong> Real Google Maps traffic predictions
+              </div>
+            </div>
+            <div class="modal-info-row">
+              <div class="modal-info-icon">📊</div>
+              <div>
+                <strong>Without API key:</strong> Simulated traffic patterns (not real)
+              </div>
+            </div>
+          </div>
+
+          <div class="modal-form-group">
+            <label for="modal-api-key">Google Maps API Key</label>
+            <input type="password" id="modal-api-key" placeholder="AIza..." autocomplete="off">
+            <div class="modal-help-text">
+              Leave empty to use simulated data. Your API key is stored securely in your browser.
+            </div>
+          </div>
+
+          <div class="modal-status" id="modal-status"></div>
+
+          <div class="modal-actions">
+            <button class="modal-button modal-button-primary" id="modal-save" type="button">Save Settings</button>
+            <button class="modal-button modal-button-secondary" id="modal-test" type="button">Test API Key</button>
+          </div>
+
+          <div class="modal-instructions">
+            <h3>How to get an API key:</h3>
+            <ol>
+              <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a></li>
+              <li>Create a new project or select existing one</li>
+              <li>Enable the "Directions API"</li>
+              <li>Create an API key and restrict it to Directions API</li>
+              <li>Paste the API key above</li>
+            </ol>
           </div>
         </div>
       </div>
@@ -165,6 +228,17 @@ function extractRouteInfo() {
       }
     }
     
+    if (!currentDuration) {
+      console.warn('🗺️ WARNING: Could not extract duration from Google Maps UI');
+      console.log('🗺️ Tried selectors:', {
+        'data-id="trip-summary-title"': document.querySelectorAll('[data-id="trip-summary-title"]').length,
+        '.section-directions-trip-duration': document.querySelectorAll('.section-directions-trip-duration').length,
+        '[data-value*="min"]': document.querySelectorAll('[data-value*="min"]').length
+      });
+    } else {
+      console.log('🗺️ ✓ Successfully extracted duration:', currentDuration, 'minutes');
+    }
+
     console.log('🗺️ Extracted:', { origin, destination, currentDuration });
     return { origin, destination, currentDuration };
   } catch (error) {
@@ -178,23 +252,31 @@ function hasRouteChanged() {
   const currentRoute = extractRouteInfo();
   const routeKey = `${currentRoute.origin}|${currentRoute.destination}`;
   const lastRouteKey = lastRouteInfo ? `${lastRouteInfo.origin}|${lastRouteInfo.destination}` : null;
-  
+
+  console.log('🗺️ Checking route:', { current: routeKey, last: lastRouteKey });
+
+  // If we can't extract route info, don't consider it changed
+  if (!currentRoute.origin || !currentRoute.destination) {
+    console.log('🗺️ No valid route found yet');
+    return false;
+  }
+
   if (routeKey !== lastRouteKey) {
     console.log('🗺️ Route changed from', lastRouteKey, 'to', routeKey);
     lastRouteInfo = currentRoute;
     cachedDurations.clear(); // Clear cache for new route
     return true;
   }
-  
+
   // Check if duration changed (Google Maps updated)
-  if (currentRoute.currentDuration && lastRouteInfo && 
+  if (currentRoute.currentDuration && lastRouteInfo &&
       currentRoute.currentDuration !== lastRouteInfo.currentDuration) {
     console.log('🗺️ Duration changed from', lastRouteInfo.currentDuration, 'to', currentRoute.currentDuration);
     lastRouteInfo = currentRoute;
     cachedDurations.clear();
     return true;
   }
-  
+
   return false;
 }
 
@@ -202,48 +284,24 @@ function hasRouteChanged() {
 async function getRealDuration(sliderValue) {
   const routeInfo = extractRouteInfo();
   const { origin, destination, currentDuration } = routeInfo;
-  
+
+  console.log('🗺️ getRealDuration called with:', { sliderValue, origin, destination, currentDuration });
+
   if (!origin || !destination) {
     return 'No route found';
   }
+
+  if (!currentDuration) {
+    console.warn('🗺️ Warning: No current duration found from Google Maps');
+  }
   
   // Check for cached result first
-  const cacheKey = `${origin}|${destination}|${sliderValue}|${currentDuration}`;
+  const cacheKey = `${origin}|${destination}|${sliderValue}`;
   if (cachedDurations.has(cacheKey)) {
     return cachedDurations.get(cacheKey);
   }
-  
-  // If we have current duration from Google Maps, use it as baseline
-  if (currentDuration) {
-    const currentHour = new Date().getHours();
-    const sliderHour = Math.floor(sliderValue / 60);
-    
-    // Simple traffic adjustment based on time difference
-    let trafficMultiplier = 1;
-    
-    // Rush hour adjustments
-    const isCurrentRushHour = (currentHour >= 7 && currentHour <= 9) || (currentHour >= 17 && currentHour <= 19);
-    const isSliderRushHour = (sliderHour >= 7 && sliderHour <= 9) || (sliderHour >= 17 && sliderHour <= 19);
-    
-    if (isSliderRushHour && !isCurrentRushHour) {
-      trafficMultiplier = 1.3; // 30% longer in rush hour
-    } else if (!isSliderRushHour && isCurrentRushHour) {
-      trafficMultiplier = 0.77; // Current is rush hour, slider time is not
-    } else if (sliderHour >= 22 || sliderHour <= 5) {
-      trafficMultiplier = 0.85; // 15% faster late night
-    }
-    
-    const adjustedDuration = Math.round(currentDuration * trafficMultiplier);
-    const result = `${formatDuration(adjustedDuration)} (baseline)`;
-    
-    // Cache the result
-    cachedDurations.set(cacheKey, result);
-    
-    console.log('🗺️ Using Google Maps baseline:', formatDuration(currentDuration), '→', formatDuration(adjustedDuration), 'for hour', sliderHour);
-    return result;
-  }
-  
-  // Fallback to API call if no baseline duration found
+
+  // Always use API call for accurate traffic data (real or demo)
   const now = new Date();
   const departureDate = new Date(now);
   const hours = Math.floor(sliderValue / 60);
@@ -254,15 +312,16 @@ async function getRealDuration(sliderValue) {
     departureDate.setDate(departureDate.getDate() + 1);
   }
   
-  console.log('🗺️ Getting API data for:', { origin, destination, time: departureDate });
-  
+  console.log('🗺️ Getting API data for:', { origin, destination, time: departureDate, currentDuration });
+
   try {
-    return new Promise((resolve) => {
+    const result = await new Promise((resolve) => {
       chrome.runtime.sendMessage({
         action: 'getRouteData',
         origin,
         destination,
-        departureTime: departureDate.getTime()
+        departureTime: departureDate.getTime(),
+        currentDuration: currentDuration // Pass Google Maps baseline
       }, (response) => {
         if (chrome.runtime.lastError || !response) {
           console.error('🗺️ Background error:', chrome.runtime.lastError?.message);
@@ -271,7 +330,7 @@ async function getRealDuration(sliderValue) {
           console.log('🗺️ API data received:', response);
           if (response.success) {
             let text = response.duration;
-            if (response.mock) text += ' (demo)';
+            if (response.mock) text += ' (simulated)';
             if (response.cached) text += ' (cached)';
             resolve(text);
           } else {
@@ -280,22 +339,42 @@ async function getRealDuration(sliderValue) {
         }
       });
     });
+
+    // Cache the result
+    cachedDurations.set(cacheKey, result);
+    return result;
   } catch (error) {
     console.error('🗺️ Error getting API data:', error);
     return 'Error';
   }
 }
 
-// Initialize slider functionality  
+// Initialize slider functionality
 function initSlider() {
+  console.log('🗺️ ===== INITIALIZING SLIDER =====');
+
   const slider = document.getElementById('time-slider');
   const currentTime = document.getElementById('current-time');
   const duration = document.getElementById('scrubbed-duration');
   const toggle = document.getElementById('scrubber-toggle');
   const widget = document.getElementById('time-scrubber-widget');
   const container = document.getElementById('maps-time-scrubber-container');
-  
-  if (!slider || !currentTime || !duration || !toggle || !widget || !container) return;
+  const indicator = document.getElementById('data-source-indicator');
+
+  console.log('🗺️ Elements found:', {
+    slider: !!slider,
+    currentTime: !!currentTime,
+    duration: !!duration,
+    toggle: !!toggle,
+    widget: !!widget,
+    container: !!container,
+    indicator: !!indicator
+  });
+
+  if (!slider || !currentTime || !duration || !toggle || !widget || !container) {
+    console.error('🗺️ ERROR: Required elements not found, aborting initialization');
+    return;
+  }
   
   // Drag functionality
   let isDragging = false;
@@ -353,20 +432,81 @@ function initSlider() {
     document.addEventListener('mousemove', handleMouseMove);
     document.addEventListener('mouseup', handleMouseUp);
   });
-  
+
   let debounceTimer;
-  
+
+  function updateDataSourceIndicator(durationText) {
+    const indicator = document.getElementById('data-source-indicator');
+    if (!indicator) {
+      console.error('🗺️ ERROR: data-source-indicator not found in DOM!');
+      return;
+    }
+
+    console.log('🗺️ updateDataSourceIndicator called with:', durationText);
+
+    const isSimulated = durationText.includes('(simulated)');
+    const isCached = durationText.includes('(cached)');
+
+    if (isSimulated) {
+      console.log('🗺️ Setting up SIMULATED indicator with click handler');
+      indicator.textContent = '📊';
+      indicator.setAttribute('title', 'SIMULATED traffic data - Click to add API key for real Google Maps predictions');
+      indicator.style.color = '#ff9800';
+      indicator.style.borderColor = 'rgba(255, 152, 0, 0.3)';
+
+      // Remove old handler if exists
+      indicator.onclick = null;
+
+      // Add new handler
+      indicator.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        console.log('🗺️ ===== INDICATOR CLICKED - Opening modal =====');
+        showModal();
+      });
+
+      console.log('🗺️ Click handler attached to indicator');
+    } else if (isCached) {
+      indicator.textContent = '💾';
+      indicator.setAttribute('title', 'Real Google Maps traffic data (cached, up to 20 min old)');
+      indicator.style.color = '#2196f3';
+      indicator.style.borderColor = 'transparent';
+      indicator.onclick = null;
+    } else {
+      indicator.textContent = '✓';
+      indicator.setAttribute('title', 'Real Google Maps traffic predictions (live)');
+      indicator.style.color = '#4caf50';
+      indicator.style.borderColor = 'transparent';
+      indicator.onclick = null;
+    }
+
+    console.log('🗺️ Indicator updated successfully');
+  }
+
   async function updateDisplay() {
+    console.log('🗺️ ===== UPDATE DISPLAY CALLED =====');
     const time = sliderValueToTime(parseInt(slider.value));
     currentTime.textContent = time;
-    
+    console.log('🗺️ Current time set to:', time);
+
     // Show loading state
     duration.textContent = '...';
-    
+    const indicator = document.getElementById('data-source-indicator');
+    if (indicator) {
+      indicator.textContent = '';
+      indicator.title = '';
+    }
+
     try {
       // Get real duration data
+      console.log('🗺️ Calling getRealDuration...');
       const realDuration = await getRealDuration(parseInt(slider.value));
+      console.log('🗺️ Got duration:', realDuration);
+
       duration.textContent = realDuration;
+      updateDataSourceIndicator(realDuration);
+
+      console.log('🗺️ Display updated successfully');
     } catch (error) {
       console.error('🗺️ Error updating duration:', error);
       duration.textContent = 'Error';
@@ -436,28 +576,228 @@ function initSlider() {
     });
   }
   
-  // Method 3: URL change detection (reduced frequency)
+  // Method 3: URL change detection - aggressive for better responsiveness
   let lastUrl = window.location.href;
   const urlMonitor = setInterval(() => {
     const currentUrl = window.location.href;
     if (currentUrl !== lastUrl) {
       lastUrl = currentUrl;
-      console.log('🗺️ URL changed, checking route');
+      console.log('🗺️ URL changed to:', currentUrl);
+
+      // Clear cache and force update on URL change
+      cachedDurations.clear();
+      lastRouteInfo = null;
+
+      // Give Google Maps time to render, then update
       setTimeout(() => {
-        if (hasRouteChanged()) {
-          console.log('🗺️ Route changed via URL change');
-          updateDisplay();
-        }
-      }, 2000); // Give Google Maps time to update
+        console.log('🗺️ Updating after URL change');
+        updateDisplay();
+      }, 1500);
     }
-  }, 2000); // Reduced from 1000ms to 2000ms
+  }, 500); // Check every 500ms for faster detection
   
   // Store cleanup functions
   slider.routeMonitorInterval = routeMonitor;
   slider.domObserver = observer;
   slider.urlMonitorInterval = urlMonitor;
   
-  console.log('🗺️ Smart slider initialized with route monitoring');
+  console.log('🗺️ ===== SLIDER FULLY INITIALIZED =====');
+  console.log('🗺️ Route monitoring active');
+  console.log('🗺️ Indicator button:', indicator ? 'READY' : 'NOT FOUND');
+}
+
+// Modal functions
+function showModal() {
+  const modal = document.getElementById('time-scrubber-modal');
+  if (!modal) {
+    console.error('🗺️ Modal not found!');
+    return;
+  }
+
+  console.log('🗺️ Showing modal');
+
+  // Load current API key
+  chrome.storage.sync.get(['googleApiKey'], (result) => {
+    const apiKeyInput = document.getElementById('modal-api-key');
+    if (apiKeyInput && result.googleApiKey) {
+      apiKeyInput.value = result.googleApiKey;
+    }
+  });
+
+  modal.style.display = 'block';
+  document.body.style.overflow = 'hidden'; // Prevent scrolling
+}
+
+function hideModal() {
+  const modal = document.getElementById('time-scrubber-modal');
+  if (!modal) return;
+
+  console.log('🗺️ Hiding modal');
+  modal.style.display = 'none';
+  document.body.style.overflow = ''; // Restore scrolling
+}
+
+function showModalStatus(message, type) {
+  const status = document.getElementById('modal-status');
+  if (!status) return;
+
+  status.textContent = message;
+  status.className = 'modal-status ' + type;
+  status.style.display = 'block';
+
+  // Auto-hide success messages after 3 seconds
+  if (type === 'success') {
+    setTimeout(() => {
+      status.style.display = 'none';
+    }, 3000);
+  }
+}
+
+async function saveApiKey() {
+  const apiKeyInput = document.getElementById('modal-api-key');
+  if (!apiKeyInput) return;
+
+  const apiKey = apiKeyInput.value.trim();
+
+  console.log('🗺️ ===== SAVING API KEY =====');
+  console.log('🗺️ API key:', apiKey ? apiKey.substring(0, 10) + '...' : 'empty');
+
+  try {
+    await chrome.storage.sync.set({ googleApiKey: apiKey });
+    console.log('🗺️ API key saved to storage');
+
+    if (apiKey) {
+      showModalStatus('✓ Saved! You\'ll now get real Google Maps traffic data. Closing...', 'success');
+
+      // Clear cache to force refresh with real data
+      console.log('🗺️ Clearing cache and refreshing...');
+      cachedDurations.clear();
+      lastRouteInfo = null;
+
+      // Force an immediate update
+      const slider = document.getElementById('time-slider');
+      if (slider) {
+        console.log('🗺️ Triggering slider update');
+        const currentValue = parseInt(slider.value);
+        // Trigger update by calling getRealDuration
+        const duration = document.getElementById('scrubbed-duration');
+        if (duration) {
+          getRealDuration(currentValue).then(result => {
+            duration.textContent = result;
+            const indicator = document.getElementById('data-source-indicator');
+            if (indicator && updateDataSourceIndicator) {
+              updateDataSourceIndicator(result);
+            }
+            console.log('🗺️ Updated with new API key, result:', result);
+          });
+        }
+      }
+
+      // Close modal after 2 seconds so user sees the message
+      setTimeout(() => {
+        hideModal();
+      }, 2000);
+    } else {
+      showModalStatus('✓ API key removed. Using simulated traffic data. Closing...', 'success');
+
+      // Clear cache
+      cachedDurations.clear();
+      lastRouteInfo = null;
+
+      setTimeout(() => {
+        hideModal();
+      }, 2000);
+    }
+  } catch (error) {
+    console.error('🗺️ Error saving API key:', error);
+    showModalStatus('Error saving API key. Please try again.', 'error');
+  }
+}
+
+async function testApiKey() {
+  const apiKeyInput = document.getElementById('modal-api-key');
+  if (!apiKeyInput) return;
+
+  const apiKey = apiKeyInput.value.trim();
+
+  if (!apiKey) {
+    showModalStatus('Please enter an API key to test.', 'error');
+    return;
+  }
+
+  console.log('🗺️ Testing API key...');
+  showModalStatus('Testing API key...', 'success');
+
+  // Simple validation of API key format
+  if (!/^AIza[0-9A-Za-z-_]{35}$/.test(apiKey)) {
+    showModalStatus('Invalid API key format. Should start with "AIza" and be 39 characters.', 'error');
+    return;
+  }
+
+  showModalStatus('✓ API key format looks valid! Click Save to use it.', 'success');
+}
+
+// Initialize modal
+function initModal() {
+  console.log('🗺️ ===== INITIALIZING MODAL =====');
+
+  const modal = document.getElementById('time-scrubber-modal');
+  const closeBtn = document.getElementById('modal-close');
+  const saveBtn = document.getElementById('modal-save');
+  const testBtn = document.getElementById('modal-test');
+  const backdrop = modal?.querySelector('.time-scrubber-modal-backdrop');
+
+  if (!modal) {
+    console.error('🗺️ Modal not found!');
+    return;
+  }
+
+  console.log('🗺️ Modal elements found:', {
+    modal: !!modal,
+    closeBtn: !!closeBtn,
+    saveBtn: !!saveBtn,
+    testBtn: !!testBtn,
+    backdrop: !!backdrop
+  });
+
+  // Close button
+  if (closeBtn) {
+    closeBtn.addEventListener('click', hideModal);
+  }
+
+  // Backdrop click to close
+  if (backdrop) {
+    backdrop.addEventListener('click', hideModal);
+  }
+
+  // Escape key to close
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.style.display === 'block') {
+      hideModal();
+    }
+  });
+
+  // Save button
+  if (saveBtn) {
+    saveBtn.addEventListener('click', saveApiKey);
+  }
+
+  // Test button
+  if (testBtn) {
+    testBtn.addEventListener('click', testApiKey);
+  }
+
+  // Enter key in input to save
+  const apiKeyInput = document.getElementById('modal-api-key');
+  if (apiKeyInput) {
+    apiKeyInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') {
+        saveApiKey();
+      }
+    });
+  }
+
+  console.log('🗺️ ===== MODAL FULLY INITIALIZED =====');
 }
 
 // Check if on directions page
@@ -467,54 +807,173 @@ function isDirectionsPage() {
          document.querySelector('[data-value="Directions"]') !== null;
 }
 
-// Inject slider
+// Inject slider and modal
 function injectSlider() {
+  console.log('🗺️ ===== INJECTING SLIDER =====');
+
   // Remove existing slider
   const existing = document.getElementById('maps-time-scrubber-container');
-  if (existing) existing.remove();
-  
+  if (existing) {
+    console.log('🗺️ Removing existing slider');
+    existing.remove();
+  }
+
+  // Remove existing modal
+  const existingModal = document.getElementById('time-scrubber-modal');
+  if (existingModal) {
+    existingModal.remove();
+  }
+
   // Create new slider
   const container = document.createElement('div');
-  container.innerHTML = createSliderHTML();
+  const html = createSliderHTML();
+  console.log('🗺️ Created HTML (length):', html.length);
+  container.innerHTML = html;
   document.body.appendChild(container.firstElementChild);
-  
+
+  // Create modal
+  const modalContainer = document.createElement('div');
+  modalContainer.innerHTML = createSettingsModalHTML();
+  document.body.appendChild(modalContainer.firstElementChild);
+
+  console.log('🗺️ Slider & Modal DOM injected, waiting 100ms before init');
+
   // Initialize functionality
-  setTimeout(initSlider, 100);
-  
-  console.log('🗺️ Slider injected');
+  setTimeout(() => {
+    console.log('🗺️ Calling initSlider...');
+    initSlider();
+    initModal();
+  }, 100);
+
+  console.log('🗺️ Slider injection complete');
 }
 
 // Main function
 function init() {
-  console.log('🗺️ Initializing...');
-  
-  // Always inject slider for testing
-  setTimeout(() => {
-    injectSlider();
-  }, 2000);
-  
-  // Also check for directions pages
-  if (isDirectionsPage()) {
-    setTimeout(injectSlider, 1000);
+  if (isInitialized) {
+    console.log('🗺️ Already initialized, skipping');
+    return;
   }
+
+  console.log('🗺️ Initializing...');
+  isInitialized = true;
+
+  // Wait for page to be ready, then inject once
+  setTimeout(() => {
+    if (isDirectionsPage()) {
+      console.log('🗺️ Directions page detected, injecting slider');
+      injectSlider();
+    } else {
+      console.log('🗺️ Not a directions page, waiting...');
+      // Watch for navigation to directions
+      watchForDirections();
+    }
+  }, 2000);
+}
+
+// Watch for navigation to directions page (only once)
+function watchForDirections() {
+  let lastUrl = window.location.href;
+  const checkInterval = setInterval(() => {
+    const currentUrl = window.location.href;
+    if (currentUrl !== lastUrl) {
+      lastUrl = currentUrl;
+      if (isDirectionsPage() && !document.getElementById('maps-time-scrubber-container')) {
+        console.log('🗺️ Navigated to directions, injecting slider');
+        injectSlider();
+        clearInterval(checkInterval);
+      }
+    }
+  }, 1000);
 }
 
 // Debug tools
 window.mapsTimeScrubber = {
   inject: injectSlider,
+  showModal: showModal,
+  hideModal: hideModal,
   test: function() {
-    console.log('🗺️ Extension working');
+    console.log('🗺️ ===== RUNNING TEST =====');
     const slider = document.getElementById('time-slider');
+    const indicator = document.getElementById('data-source-indicator');
+    const modal = document.getElementById('time-scrubber-modal');
     console.log('🗺️ Slider exists:', !!slider);
+    console.log('🗺️ Indicator exists:', !!indicator);
+    console.log('🗺️ Modal exists:', !!modal);
+
+    if (indicator) {
+      console.log('🗺️ Indicator text:', indicator.textContent);
+      console.log('🗺️ Indicator title:', indicator.title);
+      console.log('🗺️ Indicator has click listeners:', indicator.onclick !== null);
+    }
+
+    return {
+      slider: !!slider,
+      indicator: !!indicator,
+      modal: !!modal
+    };
   },
   checkRoute: function() {
     const route = extractRouteInfo();
     console.log('🗺️ Route extracted:', route);
     return route;
   },
+  checkApiKey: async function() {
+    const result = await chrome.storage.sync.get(['googleApiKey']);
+    console.log('🗺️ API Key stored:', {
+      hasKey: !!result.googleApiKey,
+      keyLength: result.googleApiKey ? result.googleApiKey.length : 0,
+      keyStart: result.googleApiKey ? result.googleApiKey.substring(0, 10) + '...' : 'none'
+    });
+    return result.googleApiKey;
+  },
+  findDurations: function() {
+    console.log('🗺️ ===== SEARCHING FOR DURATION IN DOM =====');
+
+    // Search all elements containing time patterns
+    const allElements = document.querySelectorAll('*');
+    const durations = [];
+
+    for (const el of allElements) {
+      const text = el.textContent;
+      if (el.children.length === 0 && text) { // Leaf nodes only
+        if (/\d+\s*(hr|hour|min|minute)/.test(text)) {
+          durations.push({
+            text: text.trim(),
+            tagName: el.tagName,
+            className: el.className,
+            id: el.id
+          });
+        }
+      }
+    }
+
+    console.log('🗺️ Found', durations.length, 'elements with duration patterns');
+    console.table(durations.slice(0, 20)); // Show first 20
+    return durations;
+  },
   testReal: async function() {
     const duration = await getRealDuration(720); // 12:00 PM
     console.log('🗺️ Real duration for 12 PM:', duration);
+  },
+  clickIndicator: function() {
+    console.log('🗺️ Simulating indicator click...');
+    const indicator = document.getElementById('data-source-indicator');
+    if (indicator) {
+      indicator.click();
+    } else {
+      console.error('🗺️ Indicator not found!');
+    }
+  },
+  clearCache: function() {
+    console.log('🗺️ Clearing cache and forcing update');
+    cachedDurations.clear();
+    lastRouteInfo = null;
+    const slider = document.getElementById('time-slider');
+    if (slider) {
+      const event = new Event('input', { bubbles: true });
+      slider.dispatchEvent(event);
+    }
   }
 };
 
