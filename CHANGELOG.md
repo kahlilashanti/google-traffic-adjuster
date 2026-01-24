@@ -9,6 +9,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-01-23
+
+### Added - Zero-Setup Experience & Cost Management
+- **Works out of the box** - No API key configuration required, extension ready to use immediately
+- **Per-user rate limiting** - Smart usage tracking (15 requests/day, 75/week per user)
+- **Smart caching system** - 1-hour cache with 15-minute time granularity for optimal hit rates
+- **Rate limit notifications** - User-friendly banner shows when limits are reached with reset time
+- **Burst protection** - 5 requests/minute limit with 5-minute cooldown to prevent abuse
+- **Analytics tracking** - Background monitoring of cache hits, rate limits, and usage patterns
+- **Automatic fallback** - Seamlessly switches to simulated mode when rate limited
+
+### Changed
+- **Removed settings modal** - Simplified to zero-configuration experience
+- **Managed API key** - Centralized API key management for cost control
+- **Enhanced caching** - Improved from 20-minute to 1-hour TTL with smarter key generation
+- **Better simulated mode** - More accurate traffic patterns based on time of day
+- Data source indicator now informational only (not clickable)
+
+### Fixed
+- Improved rate limiting to prevent API cost overruns
+- Better cache invalidation strategy
+- More reliable usage tracking across browser sessions
+
+### Technical Changes
+- Complete background.js rewrite with integrated rate limiting and caching
+- Added chrome.alarms permission for automatic cache cleanup
+- UUID-based user tracking for per-user rate limits
+- Automatic daily/weekly counter resets at midnight
+- Enhanced traffic simulation with rush hour detection
+
+---
+
 ## [1.1.0] - 2026-01-23
 
 ### Added - Major UX Improvements ✨

@@ -54,67 +54,6 @@ function createSliderHTML() {
   `;
 }
 
-// Create settings modal HTML
-function createSettingsModalHTML() {
-  return `
-    <div id="time-scrubber-modal" class="time-scrubber-modal" style="display: none;">
-      <div class="time-scrubber-modal-backdrop"></div>
-      <div class="time-scrubber-modal-content">
-        <div class="time-scrubber-modal-header">
-          <div>
-            <h2>🗺️ Get Real Traffic Data</h2>
-            <div class="modal-subtitle">Click × or press Esc to close anytime</div>
-          </div>
-          <button class="time-scrubber-modal-close" id="modal-close" type="button">×</button>
-        </div>
-
-        <div class="time-scrubber-modal-body">
-          <div class="modal-info-box">
-            <div class="modal-info-row">
-              <div class="modal-info-icon">✓</div>
-              <div>
-                <strong>With API key:</strong> Real Google Maps traffic predictions
-              </div>
-            </div>
-            <div class="modal-info-row">
-              <div class="modal-info-icon">📊</div>
-              <div>
-                <strong>Without API key:</strong> Simulated traffic patterns (not real)
-              </div>
-            </div>
-          </div>
-
-          <div class="modal-form-group">
-            <label for="modal-api-key">Google Maps API Key</label>
-            <input type="password" id="modal-api-key" placeholder="AIza..." autocomplete="off">
-            <div class="modal-help-text">
-              Leave empty to use simulated data. Your API key is stored securely in your browser.
-            </div>
-          </div>
-
-          <div class="modal-status" id="modal-status"></div>
-
-          <div class="modal-actions">
-            <button class="modal-button modal-button-primary" id="modal-save" type="button">Save Settings</button>
-            <button class="modal-button modal-button-secondary" id="modal-test" type="button">Test API Key</button>
-          </div>
-
-          <div class="modal-instructions">
-            <h3>How to get an API key:</h3>
-            <ol>
-              <li>Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Google Cloud Console</a></li>
-              <li>Create a new project or select existing one</li>
-              <li>Enable the "Directions API"</li>
-              <li>Create an API key and restrict it to Directions API</li>
-              <li>Paste the API key above</li>
-            </ol>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
 // Convert slider value to time
 function sliderValueToTime(value) {
   const hours = Math.floor(value / 60);
@@ -247,6 +186,46 @@ function extractRouteInfo() {
   }
 }
 
+// Show rate limit banner when limits are hit
+function showRateLimitBanner(message, resetTime) {
+    console.log('🗺️ Showing rate limit banner:', message);
+
+    const existing = document.getElementById('rate-limit-banner');
+    if (existing) existing.remove();
+
+    const banner = document.createElement('div');
+    banner.id = 'rate-limit-banner';
+    banner.className = 'rate-limit-banner';
+
+    const resetDate = new Date(resetTime);
+    const timeString = resetDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    banner.innerHTML = `
+        <div class="rate-limit-content">
+            <span class="rate-limit-icon">⏱️</span>
+            <span class="rate-limit-message">${message} <span style="font-size: 11px; opacity: 0.9;">(Resets at ${timeString})</span></span>
+            <button class="rate-limit-close" id="close-rate-limit" type="button">×</button>
+        </div>
+    `;
+
+    const sliderContent = document.getElementById('scrubber-content');
+    if (sliderContent) {
+        sliderContent.insertBefore(banner, sliderContent.firstChild);
+    }
+
+    const closeBtn = document.getElementById('close-rate-limit');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => banner.remove());
+    }
+
+    setTimeout(() => {
+        if (banner && banner.parentNode) {
+            banner.style.opacity = '0';
+            setTimeout(() => banner.remove(), 300);
+        }
+    }, 12000);
+}
+
 // Check if route has changed
 function hasRouteChanged() {
   const currentRoute = extractRouteInfo();
@@ -330,8 +309,19 @@ async function getRealDuration(sliderValue) {
           console.log('🗺️ API data received:', response);
           if (response.success) {
             let text = response.duration;
-            if (response.mock) text += ' (simulated)';
-            if (response.cached) text += ' (cached)';
+
+            if (response.rateLimited) {
+              text += ' (simulated)';
+              console.log('🗺️ Rate limited:', response.rateLimitReason);
+              if (response.rateLimitMessage && response.resetTime) {
+                showRateLimitBanner(response.rateLimitMessage, response.resetTime);
+              }
+            } else if (response.mock) {
+              text += ' (simulated)';
+            } else if (response.cached) {
+              text += ' (cached)';
+            }
+
             resolve(text);
           } else {
             resolve('Error');
@@ -454,18 +444,9 @@ function initSlider() {
       indicator.style.color = '#ff9800';
       indicator.style.borderColor = 'rgba(255, 152, 0, 0.3)';
 
-      // Remove old handler if exists
+      // Indicator is informational only
+      indicator.style.cursor = 'help';
       indicator.onclick = null;
-
-      // Add new handler
-      indicator.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        console.log('🗺️ ===== INDICATOR CLICKED - Opening modal =====');
-        showModal();
-      });
-
-      console.log('🗺️ Click handler attached to indicator');
     } else if (isCached) {
       indicator.textContent = '💾';
       indicator.setAttribute('title', 'Real Google Maps traffic data (cached, up to 20 min old)');
@@ -606,198 +587,14 @@ function initSlider() {
   console.log('🗺️ Indicator button:', indicator ? 'READY' : 'NOT FOUND');
 }
 
-// Modal functions
+// Modal functions (removed - extension works out of the box)
 function showModal() {
-  const modal = document.getElementById('time-scrubber-modal');
-  if (!modal) {
-    console.error('🗺️ Modal not found!');
-    return;
-  }
-
-  console.log('🗺️ Showing modal');
-
-  // Load current API key
-  chrome.storage.sync.get(['googleApiKey'], (result) => {
-    const apiKeyInput = document.getElementById('modal-api-key');
-    if (apiKeyInput && result.googleApiKey) {
-      apiKeyInput.value = result.googleApiKey;
-    }
-  });
-
-  modal.style.display = 'block';
-  document.body.style.overflow = 'hidden'; // Prevent scrolling
+    console.log('ℹ️ Extension configured automatically - no setup needed');
 }
 
-function hideModal() {
-  const modal = document.getElementById('time-scrubber-modal');
-  if (!modal) return;
-
-  console.log('🗺️ Hiding modal');
-  modal.style.display = 'none';
-  document.body.style.overflow = ''; // Restore scrolling
-}
-
-function showModalStatus(message, type) {
-  const status = document.getElementById('modal-status');
-  if (!status) return;
-
-  status.textContent = message;
-  status.className = 'modal-status ' + type;
-  status.style.display = 'block';
-
-  // Auto-hide success messages after 3 seconds
-  if (type === 'success') {
-    setTimeout(() => {
-      status.style.display = 'none';
-    }, 3000);
-  }
-}
-
-async function saveApiKey() {
-  const apiKeyInput = document.getElementById('modal-api-key');
-  if (!apiKeyInput) return;
-
-  const apiKey = apiKeyInput.value.trim();
-
-  console.log('🗺️ ===== SAVING API KEY =====');
-  console.log('🗺️ API key:', apiKey ? apiKey.substring(0, 10) + '...' : 'empty');
-
-  try {
-    await chrome.storage.sync.set({ googleApiKey: apiKey });
-    console.log('🗺️ API key saved to storage');
-
-    if (apiKey) {
-      showModalStatus('✓ Saved! You\'ll now get real Google Maps traffic data. Closing...', 'success');
-
-      // Clear cache to force refresh with real data
-      console.log('🗺️ Clearing cache and refreshing...');
-      cachedDurations.clear();
-      lastRouteInfo = null;
-
-      // Force an immediate update
-      const slider = document.getElementById('time-slider');
-      if (slider) {
-        console.log('🗺️ Triggering slider update');
-        const currentValue = parseInt(slider.value);
-        // Trigger update by calling getRealDuration
-        const duration = document.getElementById('scrubbed-duration');
-        if (duration) {
-          getRealDuration(currentValue).then(result => {
-            duration.textContent = result;
-            const indicator = document.getElementById('data-source-indicator');
-            if (indicator && updateDataSourceIndicator) {
-              updateDataSourceIndicator(result);
-            }
-            console.log('🗺️ Updated with new API key, result:', result);
-          });
-        }
-      }
-
-      // Close modal after 2 seconds so user sees the message
-      setTimeout(() => {
-        hideModal();
-      }, 2000);
-    } else {
-      showModalStatus('✓ API key removed. Using simulated traffic data. Closing...', 'success');
-
-      // Clear cache
-      cachedDurations.clear();
-      lastRouteInfo = null;
-
-      setTimeout(() => {
-        hideModal();
-      }, 2000);
-    }
-  } catch (error) {
-    console.error('🗺️ Error saving API key:', error);
-    showModalStatus('Error saving API key. Please try again.', 'error');
-  }
-}
-
-async function testApiKey() {
-  const apiKeyInput = document.getElementById('modal-api-key');
-  if (!apiKeyInput) return;
-
-  const apiKey = apiKeyInput.value.trim();
-
-  if (!apiKey) {
-    showModalStatus('Please enter an API key to test.', 'error');
-    return;
-  }
-
-  console.log('🗺️ Testing API key...');
-  showModalStatus('Testing API key...', 'success');
-
-  // Simple validation of API key format
-  if (!/^AIza[0-9A-Za-z-_]{35}$/.test(apiKey)) {
-    showModalStatus('Invalid API key format. Should start with "AIza" and be 39 characters.', 'error');
-    return;
-  }
-
-  showModalStatus('✓ API key format looks valid! Click Save to use it.', 'success');
-}
-
-// Initialize modal
+// Initialize modal (removed - no longer needed)
 function initModal() {
-  console.log('🗺️ ===== INITIALIZING MODAL =====');
-
-  const modal = document.getElementById('time-scrubber-modal');
-  const closeBtn = document.getElementById('modal-close');
-  const saveBtn = document.getElementById('modal-save');
-  const testBtn = document.getElementById('modal-test');
-  const backdrop = modal?.querySelector('.time-scrubber-modal-backdrop');
-
-  if (!modal) {
-    console.error('🗺️ Modal not found!');
-    return;
-  }
-
-  console.log('🗺️ Modal elements found:', {
-    modal: !!modal,
-    closeBtn: !!closeBtn,
-    saveBtn: !!saveBtn,
-    testBtn: !!testBtn,
-    backdrop: !!backdrop
-  });
-
-  // Close button
-  if (closeBtn) {
-    closeBtn.addEventListener('click', hideModal);
-  }
-
-  // Backdrop click to close
-  if (backdrop) {
-    backdrop.addEventListener('click', hideModal);
-  }
-
-  // Escape key to close
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal.style.display === 'block') {
-      hideModal();
-    }
-  });
-
-  // Save button
-  if (saveBtn) {
-    saveBtn.addEventListener('click', saveApiKey);
-  }
-
-  // Test button
-  if (testBtn) {
-    testBtn.addEventListener('click', testApiKey);
-  }
-
-  // Enter key in input to save
-  const apiKeyInput = document.getElementById('modal-api-key');
-  if (apiKeyInput) {
-    apiKeyInput.addEventListener('keypress', (e) => {
-      if (e.key === 'Enter') {
-        saveApiKey();
-      }
-    });
-  }
-
-  console.log('🗺️ ===== MODAL FULLY INITIALIZED =====');
+  // No-op - modal removed from extension
 }
 
 // Check if on directions page
@@ -818,12 +615,6 @@ function injectSlider() {
     existing.remove();
   }
 
-  // Remove existing modal
-  const existingModal = document.getElementById('time-scrubber-modal');
-  if (existingModal) {
-    existingModal.remove();
-  }
-
   // Create new slider
   const container = document.createElement('div');
   const html = createSliderHTML();
@@ -831,18 +622,12 @@ function injectSlider() {
   container.innerHTML = html;
   document.body.appendChild(container.firstElementChild);
 
-  // Create modal
-  const modalContainer = document.createElement('div');
-  modalContainer.innerHTML = createSettingsModalHTML();
-  document.body.appendChild(modalContainer.firstElementChild);
-
-  console.log('🗺️ Slider & Modal DOM injected, waiting 100ms before init');
+  console.log('🗺️ Slider DOM injected, waiting 100ms before init');
 
   // Initialize functionality
   setTimeout(() => {
     console.log('🗺️ Calling initSlider...');
     initSlider();
-    initModal();
   }, 100);
 
   console.log('🗺️ Slider injection complete');
@@ -890,16 +675,12 @@ function watchForDirections() {
 // Debug tools
 window.mapsTimeScrubber = {
   inject: injectSlider,
-  showModal: showModal,
-  hideModal: hideModal,
   test: function() {
     console.log('🗺️ ===== RUNNING TEST =====');
     const slider = document.getElementById('time-slider');
     const indicator = document.getElementById('data-source-indicator');
-    const modal = document.getElementById('time-scrubber-modal');
     console.log('🗺️ Slider exists:', !!slider);
     console.log('🗺️ Indicator exists:', !!indicator);
-    console.log('🗺️ Modal exists:', !!modal);
 
     if (indicator) {
       console.log('🗺️ Indicator text:', indicator.textContent);
@@ -909,8 +690,7 @@ window.mapsTimeScrubber = {
 
     return {
       slider: !!slider,
-      indicator: !!indicator,
-      modal: !!modal
+      indicator: !!indicator
     };
   },
   checkRoute: function() {
