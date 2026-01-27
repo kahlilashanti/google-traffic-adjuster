@@ -1,9 +1,13 @@
 # Documentation files (exclude from Chrome Web Store package)
-*.md
 PRODUCTION_GUIDE.md
 SECURITY_REPORT.md
 README.md
-CHANGELOG.md
+CHROME_STORE_SUBMISSION.md
+CONTENT_SCRIPT_UPDATES.md
+IMPLEMENTATION_COMPLETE.md
+RATE_LIMIT_IMPLEMENTATION.md
+UPDATE_GUIDE.md
+*.txt
 
 # Development and IDE files
 .claude/
