@@ -1,18 +1,273 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none';">
+    <title>Time Scrubber for Google Maps</title>
     <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
         body {
-            width: 200px;
-            padding: 10px;
+            width: 320px;
+            min-height: 400px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: #333;
+        }
+
+        .container {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 20px;
+            text-align: center;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .header h1 {
+            color: #1a73e8;
+            font-size: 18px;
+            margin-bottom: 5px;
+            font-weight: 600;
+        }
+
+        .header .version {
+            color: #5f6368;
+            font-size: 12px;
+            font-weight: 400;
+        }
+
+        .content {
+            flex: 1;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.95);
+        }
+
+        .status-section {
+            margin-bottom: 20px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .status-item:last-child {
+            border-bottom: none;
+        }
+
+        .status-label {
+            font-size: 14px;
+            color: #5f6368;
+        }
+
+        .status-value {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 4px;
+            background: #e8f5e8;
+            color: #137333;
+        }
+
+        .status-value.warning {
+            background: #fef7e0;
+            color: #b05a00;
+        }
+
+        .status-value.error {
+            background: #fce8e6;
+            color: #d33b2c;
+        }
+
+        .actions {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .btn {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            text-decoration: none;
+            text-align: center;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: #1a73e8;
+            color: white;
+        }
+
+        .btn-primary:hover {
+            background: #1557b0;
+        }
+
+        .btn-secondary {
+            background: #f8f9fa;
+            color: #5f6368;
+            border: 1px solid #dadce0;
+        }
+
+        .btn-secondary:hover {
+            background: #f1f3f4;
+        }
+
+        .info-box {
+            background: #e3f2fd;
+            border: 1px solid #90caf9;
+            border-radius: 6px;
+            padding: 12px;
+            margin: 15px 0;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+
+        .info-box h3 {
+            color: #1565c0;
+            font-size: 13px;
+            margin-bottom: 6px;
+        }
+
+        .info-box p {
+            color: #1976d2;
+            margin: 0;
+        }
+
+        .footer {
+            padding: 15px 20px;
+            background: rgba(255, 255, 255, 0.9);
+            border-top: 1px solid #e0e0e0;
+            text-align: center;
+        }
+
+        .footer-links {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            font-size: 11px;
+        }
+
+        .footer-links a {
+            color: #5f6368;
+            text-decoration: none;
+        }
+
+        .footer-links a:hover {
+            color: #1a73e8;
+        }
+
+        .security-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            font-size: 11px;
+            color: #137333;
+            background: #e8f5e8;
+            padding: 2px 6px;
+            border-radius: 3px;
+            margin-top: 5px;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #5f6368;
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #1a73e8;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
         }
     </style>
 </head>
-
 <body>
-    <h3>Maps Time Scrubber</h3>
-    <p>Active on Google Maps</p>
-</body>
+    <div class="container">
+        <div class="header">
+            <h1>🕐 Time Scrubber</h1>
+            <div class="version">v1.0.0 Production</div>
+            <div class="security-badge">
+                🔒 Enterprise Security
+            </div>
+        </div>
 
+        <div class="content">
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                Checking status...
+            </div>
+
+            <div id="main-content" style="display: none;">
+                <div class="status-section">
+                    <div class="status-item">
+                        <span class="status-label">Extension Status</span>
+                        <span class="status-value" id="extension-status">Active</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">API Configuration</span>
+                        <span class="status-value warning" id="api-status">Demo Mode</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Security Level</span>
+                        <span class="status-value" id="security-status">High</span>
+                    </div>
+                    <div class="status-item">
+                        <span class="status-label">Page Compatibility</span>
+                        <span class="status-value" id="page-status">Checking...</span>
+                    </div>
+                </div>
+
+                <div class="info-box">
+                    <h3>📍 Quick Start</h3>
+                    <p>Navigate to Google Maps directions to see the time slider. Drag different departure times to see how traffic affects your route!</p>
+                </div>
+
+                <div class="actions">
+                    <button class="btn btn-primary" id="open-options">⚙️ Settings & API Key</button>
+                    <button class="btn btn-secondary" id="test-extension">🧪 Test Extension</button>
+                    <button class="btn btn-secondary" id="open-maps">🗺️ Open Google Maps</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <div class="footer-links">
+                <a href="#" id="help-link">Help</a>
+                <a href="#" id="privacy-link">Privacy</a>
+                <a href="#" id="feedback-link">Feedback</a>
+            </div>
+        </div>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
 </html>

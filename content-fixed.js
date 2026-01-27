@@ -46,7 +46,6 @@ function createSliderHTML() {
           <div class="time-scrubber-duration">
             <span>Duration:</span>
             <span id="scrubbed-duration">Loading...</span>
-            <button class="data-source-indicator" id="data-source-indicator" type="button" title="Data source">?</button>
           </div>
         </div>
       </div>
@@ -300,31 +299,29 @@ async function getRealDuration(sliderValue) {
         origin,
         destination,
         departureTime: departureDate.getTime(),
-        currentDuration: currentDuration // Pass Google Maps baseline
+        currentDuration: currentDuration
       }, (response) => {
         if (chrome.runtime.lastError || !response) {
           console.error('🗺️ Background error:', chrome.runtime.lastError?.message);
-          resolve('Error');
+          resolve('Unable to load');
         } else {
           console.log('🗺️ API data received:', response);
           if (response.success) {
-            let text = response.duration;
-
+            // Success - show duration
+            resolve(response.duration);
+          } else {
+            // Error - check if it's rate limited
             if (response.rateLimited) {
-              text += ' (simulated)';
               console.log('🗺️ Rate limited:', response.rateLimitReason);
               if (response.rateLimitMessage && response.resetTime) {
                 showRateLimitBanner(response.rateLimitMessage, response.resetTime);
               }
-            } else if (response.mock) {
-              text += ' (simulated)';
-            } else if (response.cached) {
-              text += ' (cached)';
+              resolve('Rate limit reached');
+            } else {
+              // Other error
+              console.error('🗺️ API error:', response.error);
+              resolve('Unable to load');
             }
-
-            resolve(text);
-          } else {
-            resolve('Error');
           }
         }
       });
@@ -349,7 +346,6 @@ function initSlider() {
   const toggle = document.getElementById('scrubber-toggle');
   const widget = document.getElementById('time-scrubber-widget');
   const container = document.getElementById('maps-time-scrubber-container');
-  const indicator = document.getElementById('data-source-indicator');
 
   console.log('🗺️ Elements found:', {
     slider: !!slider,
@@ -357,8 +353,7 @@ function initSlider() {
     duration: !!duration,
     toggle: !!toggle,
     widget: !!widget,
-    container: !!container,
-    indicator: !!indicator
+    container: !!container
   });
 
   if (!slider || !currentTime || !duration || !toggle || !widget || !container) {
@@ -425,45 +420,6 @@ function initSlider() {
 
   let debounceTimer;
 
-  function updateDataSourceIndicator(durationText) {
-    const indicator = document.getElementById('data-source-indicator');
-    if (!indicator) {
-      console.error('🗺️ ERROR: data-source-indicator not found in DOM!');
-      return;
-    }
-
-    console.log('🗺️ updateDataSourceIndicator called with:', durationText);
-
-    const isSimulated = durationText.includes('(simulated)');
-    const isCached = durationText.includes('(cached)');
-
-    if (isSimulated) {
-      console.log('🗺️ Setting up SIMULATED indicator with click handler');
-      indicator.textContent = '📊';
-      indicator.setAttribute('title', 'SIMULATED traffic data - Click to add API key for real Google Maps predictions');
-      indicator.style.color = '#ff9800';
-      indicator.style.borderColor = 'rgba(255, 152, 0, 0.3)';
-
-      // Indicator is informational only
-      indicator.style.cursor = 'help';
-      indicator.onclick = null;
-    } else if (isCached) {
-      indicator.textContent = '💾';
-      indicator.setAttribute('title', 'Real Google Maps traffic data (cached, up to 20 min old)');
-      indicator.style.color = '#2196f3';
-      indicator.style.borderColor = 'transparent';
-      indicator.onclick = null;
-    } else {
-      indicator.textContent = '✓';
-      indicator.setAttribute('title', 'Real Google Maps traffic predictions (live)');
-      indicator.style.color = '#4caf50';
-      indicator.style.borderColor = 'transparent';
-      indicator.onclick = null;
-    }
-
-    console.log('🗺️ Indicator updated successfully');
-  }
-
   async function updateDisplay() {
     console.log('🗺️ ===== UPDATE DISPLAY CALLED =====');
     const time = sliderValueToTime(parseInt(slider.value));
@@ -472,11 +428,6 @@ function initSlider() {
 
     // Show loading state
     duration.textContent = '...';
-    const indicator = document.getElementById('data-source-indicator');
-    if (indicator) {
-      indicator.textContent = '';
-      indicator.title = '';
-    }
 
     try {
       // Get real duration data
@@ -485,12 +436,11 @@ function initSlider() {
       console.log('🗺️ Got duration:', realDuration);
 
       duration.textContent = realDuration;
-      updateDataSourceIndicator(realDuration);
 
       console.log('🗺️ Display updated successfully');
     } catch (error) {
       console.error('🗺️ Error updating duration:', error);
-      duration.textContent = 'Error';
+      duration.textContent = 'Unable to load';
     }
   }
   
@@ -584,7 +534,6 @@ function initSlider() {
   
   console.log('🗺️ ===== SLIDER FULLY INITIALIZED =====');
   console.log('🗺️ Route monitoring active');
-  console.log('🗺️ Indicator button:', indicator ? 'READY' : 'NOT FOUND');
 }
 
 // Modal functions (removed - extension works out of the box)
@@ -678,19 +627,10 @@ window.mapsTimeScrubber = {
   test: function() {
     console.log('🗺️ ===== RUNNING TEST =====');
     const slider = document.getElementById('time-slider');
-    const indicator = document.getElementById('data-source-indicator');
     console.log('🗺️ Slider exists:', !!slider);
-    console.log('🗺️ Indicator exists:', !!indicator);
-
-    if (indicator) {
-      console.log('🗺️ Indicator text:', indicator.textContent);
-      console.log('🗺️ Indicator title:', indicator.title);
-      console.log('🗺️ Indicator has click listeners:', indicator.onclick !== null);
-    }
 
     return {
-      slider: !!slider,
-      indicator: !!indicator
+      slider: !!slider
     };
   },
   checkRoute: function() {
@@ -735,15 +675,6 @@ window.mapsTimeScrubber = {
   testReal: async function() {
     const duration = await getRealDuration(720); // 12:00 PM
     console.log('🗺️ Real duration for 12 PM:', duration);
-  },
-  clickIndicator: function() {
-    console.log('🗺️ Simulating indicator click...');
-    const indicator = document.getElementById('data-source-indicator');
-    if (indicator) {
-      indicator.click();
-    } else {
-      console.error('🗺️ Indicator not found!');
-    }
   },
   clearCache: function() {
     console.log('🗺️ Clearing cache and forcing update');

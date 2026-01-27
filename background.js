@@ -7,8 +7,9 @@
 // To set up: Copy config.local.example.js to config.local.js and add your key
 try {
     importScripts('config.local.js');
+    console.log('✅ config.local.js loaded successfully');
 } catch (e) {
-    console.warn('⚠️ config.local.js not found. Copy config.local.example.js to config.local.js and add your Google Maps API key.');
+    console.error('❌ Failed to load config.local.js:', e.message, e);
 }
 
 // ============================================================================
@@ -379,42 +380,6 @@ async function fetchRouteData(origin, destination, departureTime, apiKey) {
 }
 
 // ============================================================================
-// MOCK DATA (FALLBACK)
-// ============================================================================
-
-function generateMockData(departureTime, currentDuration) {
-    const date = new Date(departureTime);
-    const hour = date.getHours();
-    const dayOfWeek = date.getDay();
-    const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
-
-    let baseDuration = currentDuration || 25;
-    let multiplier = 1;
-
-    if (!isWeekend) {
-        if ((hour >= 7 && hour <= 9) || (hour >= 17 && hour <= 19)) {
-            multiplier = 1.25; // Rush hour
-        } else if ((hour >= 6 && hour <= 10) || (hour >= 16 && hour <= 20)) {
-            multiplier = 1.15; // Moderate traffic
-        } else if (hour >= 22 || hour <= 5) {
-            multiplier = 0.9; // Late night
-        }
-    } else {
-        multiplier = 0.95;
-    }
-
-    const finalDuration = Math.max(5, Math.round(baseDuration * multiplier));
-    const estimatedDistance = (baseDuration / 60) * 40;
-
-    return {
-        duration: `${finalDuration} min`,
-        durationValue: finalDuration * 60,
-        distance: `${estimatedDistance.toFixed(1)} km`,
-        distanceValue: Math.round(estimatedDistance * 1000)
-    };
-}
-
-// ============================================================================
 // MESSAGE HANDLERS
 // ============================================================================
 
@@ -462,12 +427,9 @@ async function handleRouteDataRequest(request, sendResponse) {
         if (!rateLimitCheck.allowed) {
             Logger.warn('Rate limit exceeded', { reason: rateLimitCheck.reason });
 
-            // Return simulated data with rate limit info
-            const mockData = generateMockData(departureTime, currentDuration);
+            // Return rate limit error
             sendResponse({
-                success: true,
-                ...mockData,
-                mock: true,
+                success: false,
                 rateLimited: true,
                 rateLimitReason: rateLimitCheck.reason,
                 rateLimitMessage: rateLimitCheck.message,
@@ -490,12 +452,10 @@ async function handleRouteDataRequest(request, sendResponse) {
         // Get API key
         const apiKey = getApiKey();
         if (!apiKey) {
-            Logger.info('No API key, using mock data');
-            const mockData = generateMockData(departureTime, currentDuration);
+            Logger.error('No API key configured');
             sendResponse({
-                success: true,
-                ...mockData,
-                mock: true
+                success: false,
+                error: 'API key not configured'
             });
             return;
         }
@@ -510,21 +470,17 @@ async function handleRouteDataRequest(request, sendResponse) {
 
         sendResponse({
             success: true,
-            ...routeData,
-            mock: false
+            ...routeData
         });
 
     } catch (error) {
         AppState.errorCount++;
         Logger.error('Route data request failed', { error: error.message });
 
-        // Fallback to mock data
-        const mockData = generateMockData(request.departureTime || Date.now(), request.currentDuration);
+        // Return error - no fallback
         sendResponse({
-            success: true,
-            ...mockData,
-            mock: true,
-            error: 'API error, using simulated data'
+            success: false,
+            error: error.message || 'API request failed'
         });
     }
 }
